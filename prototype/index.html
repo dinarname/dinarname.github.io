@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Возьми каяк · UX-прототип</title>
+<link rel="stylesheet" href="styles.css">
+<script src="content.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <a href="#home">ВОЗЬМИКАЯК</a>
+  <div class="row"><a href="tel:88005006984">8 800 500 69 84</a><small>08:00–22:00</small></div>
+  <nav aria-label="Главное меню">
+    <details class="nav-group"><summary>Для гостей</summary><div>
+      <a href="#help">Как забронировать</a><a href="#prepare">Подготовка к прокату</a>
+      <a href="#safety">Информация по безопасности</a><a href="#tariffs">Тарифы</a>
+      <a href="#privacy">Политика персональных данных</a><a href="#agreement">Договор аренды</a>
+    </div></details>
+    <details class="nav-group"><summary>Партнёрам</summary><div>
+      <a href="#franchise">Запустить станцию</a><a href="#land">Сдать площадку</a>
+    </div></details>
+    <a href="#locations">Арендовать</a><a href="#order">Мой заказ</a>
+  </nav>
+</header>
+<main id="app"></main>
+<footer>
+  <div class="row"><a href="#home"><strong>ВОЗЬМИКАЯК</strong></a>
+  <a href="https://kayak-master.com/">Каяк Мастер</a></div>
+  <p>Самостоятельная аренда каяков в Санкт-Петербурге. 2026</p>
+  <nav class="row" aria-label="Навигация в подвале"><a href="#help">Как забронировать</a>
+  <a href="#prepare">Подготовка</a><a href="#safety">Безопасность</a>
+  <a href="#tariffs">Тарифы</a><a href="#privacy">Политика ПД</a><a href="#agreement">Договор аренды</a>
+  <a href="https://vk.ru/club240400891">ВКонтакте</a></nav>
+  <p><small>Создание и продвижение ОФИС11</small></p>
+</footer>
+<aside class="tools">
+<details><summary>Проверить состояния прототипа</summary>
+<label>Сценарий <select id="scenario">
+<option value="normal">Обычный</option><option value="gps">GPS отклонён</option>
+<option value="map">Карта недоступна</option><option value="empty">Нет слотов</option>
+<option value="conflict">Слот заняли перед оплатой</option><option value="price">Цена изменилась</option>
+<option value="pending">Оплата проверяется</option><option value="failed">Платёж отклонён</option>
+<option value="delivery">Код недоступен</option>
+</select></label>
+<button id="reset" type="button">Сбросить демо</button>
+</details>
+</aside>
+</body>
+</html>
