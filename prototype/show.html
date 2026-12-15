@@ -1,0 +1,33 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Возьмикаяк · Два пути к бронированию</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+main{padding-top:3vw}h1{margin:.35em 0}h2{font-size:1.65rem}
+.entry{background:#eee;padding:1.4rem;display:flex;flex-direction:column;align-items:start}
+.entry:first-child{background:#171717;color:white}.entry p{flex:1}.entry a{font-weight:bold;padding:.4rem 0}
+.tree{text-align:center;margin-top:2.3rem}.tree>b{display:inline-block;background:#151515;color:white;padding:.65rem 2rem}
+.branches{display:grid;grid-template-columns:repeat(5,1fr);position:relative;padding-top:1.25rem}
+.branches:before,.branches section:before{content:'';position:absolute;top:0;left:50%;height:1.25rem;border-left:1px solid}
+.branches:after{content:'';position:absolute;left:10%;right:10%;top:1.25rem;border-top:1px solid}
+.branches section{position:relative;padding:1.25rem .35rem 0}
+.branches strong,.branches a,.branches span{display:block;padding:.5rem;font-size:.95rem}
+.branches strong{border:1px solid}.branches a,.branches span{background:#f5f5f5;margin-top:.3rem}
+@media(max-width:760px){.branches{grid-template-columns:1fr}.branches:after{display:none}}
+@media(min-width:960px){.grid{grid-template-columns:repeat(4,1fr)}.entry{padding:1rem}}
+</style>
+<main><b class="kicker">Возьмикаяк　/　Прототип сервиса</b>
+<h1>Два пути к бронированию</h1>
+<div class="grid">
+<section class="entry"><b class="kicker">01　У станции</b><h2>Сразу к каякам</h2><p>QR-код или короткий адрес открывает конкретную станцию. Гость выбирает каяк и время.</p><a id="qr" href="index.html?station=toksovo">Открыть /toksovo →</a></section>
+<section class="entry"><b class="kicker">02　Из интернета　/　А</b><h2>Сам себе навигатор</h2><p>Мотив — свобода выбора. Гость представляет прогулку и выбирает, откуда отправиться.</p><a href="index.html">Открыть главную А →</a></section>
+<section class="entry"><b class="kicker">02　Из интернета　/　Б</b><h2>Без повода и планов</h2><p>Мотив — спонтанность. Гость видит, что нужно для прогулки, и ищет станцию поблизости.</p><a href="index.html?v=2">Открыть главную Б →</a></section>
+<section class="entry"><b class="kicker">02　Из интернета　/　В</b><h2>А давай на воду?</h2><p>Три фотоистории о прогулке. Из любого кадра можно перейти к выбору станции.</p><a href="index.html?v=3">Открыть сторис →</a></section>
+</div>
+<div class="tree"><b>Структура сайта</b><div class="branches">
+<section><strong>Выбор</strong><a href="index.html">Главная</a><a href="index.html#locations">Список и карта</a><a href="index.html#tariffs">Тарифы</a></section>
+<section><strong>Бронирование</strong><a href="index.html?station=toksovo">Станция и время</a><span>Заказ и контакты</span><span>СМС → оплата</span></section>
+<section><strong>Прогулка</strong><a href="index.html#order">Мой заказ</a><a href="index.html#prepare">Получение и возврат</a><a href="index.html#safety">Безопасность</a></section>
+<section><strong>Помощь</strong><a href="index.html#help">Как арендовать</a><a href="index.html#support">Помощь на станции</a></section>
+<section><strong>Партнёрам</strong><a href="index.html#franchise">Франшиза</a><a href="index.html#land">Площадка</a></section>
+</div><p><a href="index.html#agreement">Договор аренды</a>　·　<a href="index.html#privacy">Персональные данные</a></p></div>
+<small>Демонстрация · Код СМС 1234 · Оплата и отправка сообщений имитируются. Подчёркнутые пункты открывают экраны.</small></main>
+<script>if(location.port==='8776') document.querySelector('#qr').href='toksovo'</script></html>

@@ -44,9 +44,9 @@ try { state = { ...state, ...JSON.parse(sessionStorage.getItem(key)) }; } catch 
 let message = '';
 let filter = '';
 let selectedArea = '';
-let map = false;
+let map = window.matchMedia('(min-width: 769px)').matches;
 let near = false;
-let mapScale = 1;
+
 let contacts = { name: 'Демо', tel: '+7 000 000-00-00', email: 'guest@example.test' };
 let checks = [false, false, false];
 let timer;
@@ -56,7 +56,7 @@ const save = () => { try { sessionStorage.setItem(key, JSON.stringify(state)); }
 const action = (name, label, value = '', extra = '') =>
   `<button type="button" data-action="${name}" data-value="${value}" ${extra}>${label}</button>`;
 const note = value => value ? `<p class="note" role="status">${value}</p>` : '';
-const screen = () => location.hash.slice(1) || (new URLSearchParams(location.search).has('station') ? 'booking' : 'home');
+const screen = () => location.hash.slice(1) || (qr ? 'booking' : 'home');
 const go = page => { save(); if (screen() === page && location.hash) render(); else location.hash = page; };
 function selectStation(station) {
   // Keep the current payment tied to its original order until its outcome is known.
@@ -65,15 +65,16 @@ function selectStation(station) {
   if (state.status || state.station !== station) {
     clearTimeout(timer);
     const paidOrders = state.paidOrders;
-    const date = [state.date, localToday(stations[station]?.timeZone)].sort().at(-1);
+    const date = state.status ? localToday(stations[station]?.timeZone) : [state.date, localToday(stations[station]?.timeZone)].sort().at(-1);
     state = { ...initial(), station, date, paidOrders };
     checks = [false, false, false];
   }
   return true;
 }
-const qr = new URLSearchParams(location.search).get('station');
+const shortPath = location.protocol !== 'file:' && location.pathname.match(/^\/([a-z0-9-]+)\/?$/)?.[1];
+const qr = new URLSearchParams(location.search).get('station') || shortPath;
 const qrPromo = new URLSearchParams(location.search).get('promo') === 'DEMO10';
-if (qr && !location.hash && !(state.station === qr && state.order)) {
+if (qr && !location.hash && !(state.station === qr && state.status === 'pending')) {
   if (selectStation(Object.hasOwn(stations, qr) ? qr : '')) {
     if (!state.station) message = 'Точка по ссылке не найдена. Выберите станцию из списка.';
     if (qrPromo) state.promo = true;
@@ -88,7 +89,7 @@ function quote() {
   const discount = state.promo ? Math.round(rental * .1) : 0;
   return { rental, deposit, discount, total: rental + deposit - discount };
 }
-function summary(order) {
+function summary(order, paid = false) {
   const { station, start, hours, date, counts, cost } = order;
   return `<h2>Детали бронирования</h2>
     <p><strong>${stations[station].name}</strong> · ${stations[station].address}<br>
@@ -97,7 +98,7 @@ function summary(order) {
     <div class="amount"><span>Аренда</span><strong>${money(cost.rental)}</strong></div>
     <div class="amount"><span>Залог</span><strong>${money(cost.deposit)}</strong></div>
     ${cost.discount ? `<div class="amount"><span>Скидка</span><strong>−${money(cost.discount)}</strong></div>` : ''}
-    <div class="amount"><strong>К оплате</strong><strong>${money(cost.total)}</strong></div>`;
+    <div class="amount"><strong>${paid ? 'Оплачено' : 'К оплате'}</strong><strong>${money(cost.total)}</strong></div>`;
 }
 function lookup(compact = false) {
   const query = filter.trim().toLowerCase();
@@ -108,32 +109,28 @@ function lookup(compact = false) {
   const visible = compact
     ? (query || selectedArea || near ? entries : [...entries].sort(([a],[b]) => Number(b === 'toksovo') - Number(a === 'toksovo'))).slice(0,3)
     : entries;
-  const clusters = areas.flatMap(([id, label]) => {
-    const matches = entries.filter(([, s]) => s.area === id);
-    if (!matches.length) return [];
-    if (matches.length === 1) return [action('station', matches[0][1].name, matches[0][0])];
-    return [action('area', label + ' · ' + matches.length, id)];
-  });
   return `<section class="panel station-finder" aria-label="Выбор точки проката">
     <div class="finder-controls">
       <label class="field">Город или адрес<input id="search" type="search" placeholder="Например, Токсово"></label>
       ${action('near','Рядом со мной')}
     </div>
     <div class="finder-options">
-    <label>Город или область<select id="area"><option value="">Все города и области</option>
+    <label ${compact && !map?'hidden':''}>Город или область<select id="area"><option value="">Все города и области</option>
     ${areas.filter(([id])=>!near || shortlist.includes(id)).map(([id,label]) =>
       `<option value="${id}" ${id === selectedArea ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
     <div class="row">${action('list','Список','',`aria-pressed="${!map}"`)}
     ${action('map','Карта','',`aria-pressed="${map}"`)}</div></div>
+    ${compact && !map && selectedArea ? action('all','Все города ×') : ''}
     ${near ? '<p>Демонстрация поиска рядом с Санкт-Петербургом</p>' + action('all','Сбросить поиск рядом') : ''}
-    ${map && scenario.value !== 'map' ? `<div class="map" style="background-size:${42 * mapScale}px ${42 * mapScale}px" aria-label="Схема карты">
-    <div class="row">${action('zoom','Уменьшить масштаб',-1)}${action('zoom','Увеличить масштаб',1)}</div>
-    <small>Масштаб ${mapScale}×</small>${selectedArea ? entries.map(([id,s]) => action('station',s.name,id)).join('') : clusters.join('')}</div>` : ''}
+    ${map && entries.length && scenario.value !== 'map' ? `<div class="geo-wrap">
+    <div class="row between"><small>● Токсово · ○ Демо · Число на метке — количество станций</small>
+    <button type="button" class="link" data-fit>Показать все (${entries.length})</button></div>
+    <div id="geo-map" data-ids="${entries.map(([id])=>id).join(',')}" aria-label="Станции проката на карте"></div><small role="status"></small></div>` : ''}
     ${map && scenario.value === 'map' ? note('Карта недоступна. Выберите точку в списке ниже.') : ''}
     <div id="stations" class="station-list">${visible.map(([id,s]) => `<article class="station-card">
       <div><h3>${s.name}</h3><p>${s.address}</p><p>${s.open ? `От ${money(types[0][1])} за 2 часа` : 'Станция закрыта'}</p></div>
-      ${action('station',s.open ? 'Выбрать время' : 'Посмотреть варианты',id,
-        `class="primary" aria-label="${s.open ? 'Выбрать время' : 'Посмотреть варианты'}: ${s.name}"`)}</article>`).join('') || '<p role="status">Точки не найдены. Проверьте название или выберите другой город.</p>'}</div>
+      ${action('station',s.open ? 'Выбрать каяк' : 'Посмотреть варианты',id,
+        `class="primary" aria-label="${s.open ? 'Выбрать каяк' : 'Посмотреть варианты'}: ${s.name}"`)}</article>`).join('') || '<p role="status">Точки не найдены. Проверьте название или выберите другой город.</p>'}</div>
     ${visible.length < entries.length ? `<p class="finder-more"><a href="#locations">Показать все точки (${entries.length})</a></p>` : ''}</section>`;
 }
 let safetyIndex = 0;
@@ -168,49 +165,53 @@ function changeSafety(step) {
   if (step < 0 && previous.disabled) next.focus();
   if (step > 0 && next.disabled) previous.focus();
 }
+const spontaneous = new URLSearchParams(location.search).get('v') === '2';
+const cta = (href, label) => `<a class="primary cta" href="#${href}">${label} <span>→</span></a>`;
+const steps = items => `<div class="steps-grid">${items.map(([h,p],i)=>`<article><span class="kicker">0${i+1}</span><h3>${h}</h3><p>${p}</p></article>`).join('')}</div>`;
+const support = `<p>Если замок не открывается или в ячейке нет снаряжения, позвоните в поддержку. Назовите номер заказа и станцию.</p><div class="row"><a href="tel:88005006984"><strong>8 800 500 69 84</strong></a>08:00–22:00</div><a href="mailto:vopros@vozmikayak.ru">vopros@vozmikayak.ru</a>`;
+const mediaHome = new URLSearchParams(location.search).get('v') === '3';
 function home() {
-  return `<h1 class="home-title">Прокат каяков</h1>
-    <p class="home-lead">Выберите станцию и время. Каяк заберёте сами по коду.</p>
-    ${lookup(true)}
-    <section class="panel"><h2>Как работает прокат</h2>
-      <div class="steps-grid">
-        <article><h3>Забронируйте</h3><p>Выберите станцию, каяк и время. Оплатите заказ онлайн.</p></article>
-        <article><h3>Получите каяк</h3><p>Откройте ячейку кодом из заказа. Заберите каяк, весло и спасжилет.</p></article>
-        <article><h3>Верните снаряжение</h3><p>До конца аренды верните чистое снаряжение в ту же ячейку и закройте замок.</p></article>
-      </div>
-      <div class="grid home-media">
-        <figure class="wire-media"><figcaption>Фото станции проката</figcaption></figure>
-        <figure class="wire-media"><figcaption>Видео о прокате</figcaption></figure>
-      </div><a href="#help">Инструкция по бронированию</a>
-    </section>
-    <section class="panel"><h2>Что входит в аренду</h2>
-      <p>Каяк, весло и спасжилет. Можно взять несколько каяков на одну прогулку. Минимум — 2 часа.</p>
-      <p>Стоимость аренды и залог будут указаны в заказе до оплаты.</p>
-      <a href="#tariffs">Посмотреть тарифы</a>
-    </section>
-    ${safetyCard()}
-    <section class="panel"><h2>Техподдержка</h2>
-      <p>Позвоните, если код не подошёл, в ячейке нет каяка или вы опаздываете с возвратом. Назовите номер заказа.</p>
-      <p><a href="tel:88005006984">8 800 500 69 84</a> · 08:00–22:00<br><a href="mailto:vopros@vozmikayak.ru">vopros@vozmikayak.ru</a></p>
-    </section>
-    <section class="panel newsletter-inner"><div><h2>Новости проката</h2>
-    <p>Сообщим о новых станциях, маршрутах и предложениях.</p></div>
-    <form id="newsletter"><label class="field">Имя<input name="name" autocomplete="off"></label>
-    <label class="field">Email<input type="email" name="email" required placeholder="guest@example.test"></label>
-    <button class="primary">Подписаться</button><p id="newsletter-result" role="status"></p></form></section>
-    <section class="panel"><h2>Партнёрам</h2><div class="row"><a href="#franchise">Запустить станцию</a>
-    <a href="#land">Сдать площадку</a></div></section>`;
+  const [title,lead,story,body,end] = spontaneous ? [
+    'Без повода и планов','Есть пара свободных часов? Выберите станцию, оплатите аренду онлайн и заберите каяк по коду.',
+    'А если сегодня — на воду?', 'Вместо привычной прогулки по набережной посмотрите на неё с воды. Позовите друга или возьмите одноместный каяк. Весло и спасжилет уже на станции.', 'Есть пара часов на прогулку?'
+  ] : [
+    'Сам себе навигатор','Выберите станцию и время, оплатите аренду онлайн и откройте ячейку по коду. Каяк, весло и спасжилет ждут на берегу.',
+    'Откройте знакомый берег с воды', 'Пройдите вдоль берега до тихой бухты или устройте прогулку вдвоём. Вы сами выбираете темп и место для остановки. К концу аренды вернитесь на ту же станцию.', 'Куда отправимся?'
+  ];
+  return (mediaHome ? storyHero() : `<section class="hero"><div><b class="kicker">Автономная аренда каяков</b>
+    <h1>${title}</h1><p class="lead">${lead}</p>
+    <p>От 2 500 ₽ за 2 часа · залог 1 000 ₽ за каяк</p>
+    ${action('find','Выбрать станцию ↓','','class="primary cta"')}</div>
+    <img src="lake.svg" alt="Эскиз кадра для главной страницы. Каяк на озере у лесистого берега"></section>`) + `
+    <section class="band" id="finder"><div class="row between"><h2>Где хотите покататься?</h2><a href="#tariffs">Все тарифы</a></div>
+    <p>Выберите станцию, чтобы посмотреть свободное время.</p>${lookup(true)}</section>
+    <section class="band feature"><figure class="wire-media"><figcaption>Фото · два каяка у лесистого берега</figcaption></figure>
+    <div><b class="kicker">Прогулка на каяке</b><h2>${story}</h2><p class="lead">${body}</p><a href="#prepare">Что взять с собой</a></div></section>
+    <section class="band"><h2>Как работает прокат без сотрудников</h2>${steps([
+    ['Забронируйте онлайн','Выберите каяк и время, подтвердите телефон и оплатите заказ. Код от ячейки придёт на почту.'],
+    ['Заберите комплект','Откройте ячейку по коду. Возьмите каяк, весло и спасжилет. Закройте замок.'],
+    ['Верните на станцию','Очистите снаряжение, положите его в ту же ячейку и закройте замок. Сделайте фото для завершения аренды.']])}
+    <a href="#help">Подробнее о бронировании</a></section>
+    <div class="band">${safetyCard()}</div>
+    <section class="band feature"><div><h2>${end}</h2>${action('find','Выбрать станцию ↑','','class="primary cta"')}</div>
+    <div><h3>Помощь на станции</h3>${support}<p><a href="#support">Частые вопросы</a></p></div></section>
+    <details class="band"><summary>Узнавать о новых станциях и предложениях</summary>
+    <form id="newsletter"><label class="field">Email<input type="email" name="email" required placeholder="guest@example.test"></label>
+    <button>Подписаться</button><p id="newsletter-result" role="status"></p></form></details>`;
 }
 function partner(kind) {
-  const title = kind === 'land' ? 'Сдать площадку' : 'Запустить станцию';
-  return `<h1>${title}</h1><section class="panel"><h2>Связаться с нами</h2>
-    <p>Есть предложение о сотрудничестве? Оставьте свои контакты и кратко расскажите о нём. Мы обязательно свяжемся с вами.</p>
-    <form id="partner-form"><label class="field">Сайт<input name="website" type="url"></label>
+  const land = kind === 'land';
+  return `<b class="kicker">Партнёрам</b><h1>${land ? 'Предложить площадку' : 'Открыть прокат по франшизе'}</h1>
+    <section class="feature"><div><p class="lead">${land ? 'Есть участок у воды? Расскажите, где он находится и как с него выйти к берегу.' : 'На автоматизированной станции гости бронируют каяк, оплачивают прокат и открывают ячейку без участия сотрудника.'}</p>
+    <figure class="wire-media"><figcaption>${land?'Площадка у воды':'Станция с ячейками для каяков'}</figcaption></figure>
+    <p><a href="#${land?'franchise':'land'}">${land?'Хочу сам открыть прокат':'У меня есть площадка'}</a></p></div>
+    <form class="panel" id="partner-form"><h2>${land?'Где находится участок?':'Обсудить запуск'}</h2>
+    <label class="field">${land?'Адрес или координаты':'Город'} *<input name="place" required></label>
     <label class="field">Имя *<input name="name" required></label>
     <label class="field">Телефон *<input type="tel" name="tel" required></label>
-    <label class="field">Email *<input type="email" name="email" required></label>
-    <label class="field">Комментарий *<textarea name="comment" required></textarea></label>
-    <button class="primary">Отправить</button><p id="partner-result" role="status"></p></form></section>`;
+    <label class="field">Email<input type="email" name="email"></label>
+    <label class="field">Комментарий<textarea name="comment"></textarea></label>
+    <button class="primary">${land?'Предложить площадку':'Обсудить франшизу'}</button><p id="partner-result" role="status"></p></form></section>`;
 }
 function booking() {
   if (['ready','pending','failed','paid'].includes(state.status)) return orderView();
@@ -219,43 +220,51 @@ function booking() {
   if (!station.open) return `<h1>${station.name}</h1><p>${station.address}</p>${note('Станция закрыта. Выберите другую точку.')}
     ${action('change','Выбрать другую точку')}`;
   const available = scenario.value !== 'empty' && state.counts.some(Boolean);
-  const slots = [10,12,14,16,18,19].filter(h => h + state.hours <= 21 && h !== state.excluded);
-  return `<h1>${station.name}</h1><p>${station.address} · Каяк, весло и спасжилет</p>
-    ${action('change','Сменить точку')}
-    <details class="panel"><summary>Фото станции</summary>
-      <figure class="wire-media wire-image"><figcaption>Станция проката · ${station.name}</figcaption></figure>
-    </details>
-    <section class="panel"><h2>Снаряжение</h2>
-    <div class="grid">${types.map(([name, base, next, max],i) => `<label class="field">${name}
-       <span class="wire-media wire-image" aria-hidden="true"><span>${name}</span></span>
-       <small>${money(base)} за 2 часа, далее ${money(next)} в час</small>
-       <select data-field="count" data-index="${i}">${Array.from({length:max+1},(_, n) =>
-         `<option ${n === state.counts[i] ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}</div></section>
-    <section class="panel"><h2>Дата и время</h2><div class="grid">
-    <label class="field">Дата<input type="date" data-field="date" min="${localToday(station.timeZone)}" value="${state.date}" required></label>
-    <label class="field">Длительность<select data-field="hours">${[2,3,4,5].map(n =>
+  const now = new Intl.DateTimeFormat('en-GB',{timeZone:station.timeZone,hour:'2-digit',hourCycle:'h23'}).format(new Date());
+  const slots = [10,12,14,16,18,19].filter(h => h + state.hours <= 21 && h !== state.excluded &&
+    (state.date > localToday(station.timeZone) || h > Number(now)));
+  if (!slots.includes(state.start)) state.start = null;
+  const seats = state.counts[0]+2*state.counts[1];
+  return `<div class="row between"><b class="kicker">Станция проката</b>${action('change','Сменить станцию','','class="link"')}</div>
+    <h1>${station.name}</h1><details><summary>${station.address} · Фото станции</summary><figure class="wire-media"><figcaption>Станция · ${station.name}</figcaption></figure></details>
+    <p>18+ · Нужно уметь плавать · <a href="#safety">Правила безопасности</a></p>
+    <div class="bookgrid"><section><h2>1. Каяки и длительность</h2>
+    <p>Весло и спасжилет входят в аренду.</p>
+    ${types.map(([name, base, next, max],i) => `<label class="boat"><span><strong>${name}</strong><small>${money(base)} за 2 ч · далее ${money(next)}/ч</small></span>
+       <select data-field="count" data-index="${i}" aria-label="${name}, количество">${Array.from({length:max+1},(_, n) =>
+         `<option value="${n}" ${n === state.counts[i] ? 'selected' : ''}>${n} шт.</option>`).join('')}</select></label>`).join('')}
+    <div class="row between"><strong>Всего мест — ${seats}</strong><label>На сколько <select data-field="hours">${[2,3,4,5].map(n =>
       `<option value="${n}" ${n === state.hours ? 'selected' : ''}>${n} ч</option>`).join('')}</select></label></div>
-    <p>Местное время станции. Минимум 2 часа.</p>
-    ${available && slots.length ? `<div class="row">${slots.map(h => action('slot',`${clock(h)}–${clock(h+state.hours)}`,h,
+    </section><section><h2>2. Дата и время</h2>
+    <div class="row dates">${['Сегодня','Завтра'].map((l,i)=>action('day',l,i,`aria-pressed="${state.date===dayAt(i)}"`)).join('')}
+    <input aria-label="Дата" type="date" data-field="date" min="${localToday(station.timeZone)}" value="${state.date}" required></div>
+    <p>Время местное · ${state.hours} ч</p>
+    ${available && slots.length ? `<div class="slots">${slots.map(h => action('slot',`${clock(h)}–${clock(h+state.hours)}`,h,
     `aria-pressed="${h === state.start}"`)).join('')}</div>`
-     : note(state.counts.some(Boolean) ? 'На эту дату нет свободных интервалов. Попробуйте другую дату или станцию.' : 'Добавьте хотя бы один каяк.')}
-    </section>
-    ${state.start !== null ? `<section class="panel">${summary({...state,cost:quote()})}
-    ${action('review','Перейти к бронированию','','class="primary"')}</section>` : ''}`;
+     : note(seats ? 'Свободного времени нет. Выберите другую дату или станцию.' : 'Добавьте хотя бы один каяк.')}
+    </section></div>
+    ${seats ? `<section class="total row between"><div>Аренда ${money(quote().rental)} · залог ${money(quote().deposit)}${quote().discount?' · скидка '+money(quote().discount):''}
+    <h3>Итого ${money(quote().total)}</h3></div>
+    ${state.start !== null ? action('review','Проверить заказ →','','class="primary cta"') : 'Выберите время начала'}</section>` : ''}`;
+}
+function dayAt(offset) {
+  const date = new Date(localToday(stations[state.station].timeZone)+'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate()+offset);
+  return date.toISOString().slice(0,10);
 }
 function review() {
   if (['ready','pending','failed','paid'].includes(state.status)) return orderView();
   if (state.start === null || !stations[state.station]?.open) return booking();
   return `<h1>Проверьте заказ</h1><a href="#booking">Изменить бронь</a><div class="grid">
     <section class="panel">${summary({...state,cost:quote()})}
-    <form id="promo"><label class="field">Промокод <input name="code" placeholder="DEMO10"></label><button>Применить</button></form>
+    <details><summary>Есть промокод?</summary><form id="promo"><label class="field">Промокод <input name="code" placeholder="DEMO10"></label><button>Применить</button></form></details>
     </section><form class="panel" id="contacts"><h2>Контакты</h2>
     <p><small>Используйте демонстрационные данные.</small></p>
     ${[['name','Имя','text'],['tel','Телефон','tel'],['email','Email','email']].map(([name,label,type]) =>
       `<label class="field">${label}<input name="${name}" type="${type}" required></label>`).join('')}
-    ${['Мне есть 18 лет','Я умею плавать и ознакомился с правилами','Я ознакомился с договором аренды'].map((label,i) =>
+    ${['Мне есть 18 лет','Я умею плавать, ознакомился с правилами и отвечаю за выбор маршрута','Я ознакомился с договором аренды'].map((label,i) =>
       `<label class="check"><input type="checkbox" name="check${i}" required ${checks[i] ? 'checked' : ''}>${label}</label>`).join('')}
-    <p class="row"><a href="#prepare">Правила</a><a href="#agreement">Договор</a><a href="#privacy">Политика</a></p>
+    <p class="row"><a href="#safety">Безопасность</a><a href="#prepare">Правила</a><a href="#agreement">Договор</a><a href="#privacy">Политика</a></p>
     <button class="primary">Подтвердить телефон</button></form></div>`;
 }
 function sms() {
@@ -280,7 +289,7 @@ function orderView() {
   const order = state.order || lastPaid;
   const status = state.order ? state.status : 'paid';
   const history = state.order ? state.paidOrders : earlierPaid;
-  if (!order) return '<h1>Мой заказ</h1><p>В этой сессии пока нет заказа.</p><a href="#home">Выбрать точку</a>';
+  if (!order) return '<h1>Мой заказ</h1><p>В этой сессии пока нет заказа.</p><a href="#locations">Выбрать точку</a>';
   const labels = { sms:'Подтвердите телефон', ready:'Ожидается оплата', pending:'Проверяем оплату', failed:'Оплата отклонена', paid:'Оплачено' };
   const controls = {
     sms: '<a href="#sms">Ввести код</a>', ready: '<a href="#pay">Перейти к оплате</a>',
@@ -288,22 +297,41 @@ function orderView() {
     failed: '<p>Проверьте доступность заказа перед повторной попыткой.</p>' + action('retry','Проверить и повторить'),
     paid: (scenario.value === 'delivery' ? note('Код пока недоступен. Обратитесь в поддержку и назовите номер заказа.')
       : '<p>Код отправлен на email.</p><div class="row">' + ['MAX','Telegram','СМС'].map(n=>action('send','Отправить в '+n,n)).join('') + '</div>') +
-      '<p><a href="#prepare">Открыть инструктаж и правила возврата</a></p><a href="tel:88005006984">Поддержка · 8 800 500 69 84</a>',
+      '<p><a href="#prepare">Как получить и вернуть каяк</a> · <a href="#safety">Безопасность на воде</a></p><a href="tel:88005006984">Поддержка · 8 800 500 69 84</a>',
   };
   return `<h1>${labels[status]}</h1><p>Демо-заказ № ${order.id}</p>
-    <section class="panel">${summary(order)}</section><section class="panel">${controls[status]}</section>
+    <section class="panel">${summary(order,status === 'paid')}</section><section class="panel">${controls[status]}</section>
     <p><a href="#locations">Забронировать ещё</a></p>
     ${history.length ? `<section class="panel"><h2>Прошлые заказы</h2>
-      ${history.map(item => `<details><summary>Оплачено · ${stations[item.station].name} · № ${item.id}</summary>${summary(item)}</details>`).join('')}</section>` : ''}`;
+      ${history.map(item => `<details><summary>Оплачено · ${stations[item.station].name} · № ${item.id}</summary>${summary(item,true)}</details>`).join('')}</section>` : ''}`;
 }
 let infoReturn = '';
-const infoPages = new Set(['help','prepare','tariffs','privacy','agreement','safety']);
+const infoPages = new Set(['support','help','prepare','tariffs','privacy','agreement','safety']);
 function info(page) {
-  return `${infoReturn ? `<p><a href="#${infoReturn}">Вернуться к бронированию</a></p>` : ''}
-    ${page === 'safety' ? safetyCard(true) : `<div class="site-content ${['privacy','agreement'].includes(page) ? 'legal' : ''}">${siteContent[page]}</div>`}
-    <p><a href="#locations">Выбрать точку проката</a></p>`;
+  const back = infoReturn ? `<a class="back" href="#${infoReturn}">← Вернуться к ${infoReturn==='order'?'заказу':'бронированию'}</a>` : '';
+  const next = back || cta('locations','Выбрать станцию');
+  const source = document.createElement('div');
+  source.innerHTML = siteContent.prepare;
+  const faq = source.querySelector('.get-ready-faq');
+  faq.querySelector('.get-ready-actions')?.remove();
+  let content;
+  if (page === 'help') content = `<h1>Как арендовать каяк</h1><p class="lead">Если вы у стойки, отсканируйте QR-код. Станция уже будет выбрана.</p>
+    ${steps([['Выберите прогулку','Укажите станцию, количество каяков и длительность. Выберите дату и свободный интервал.'],['Проверьте сумму','Проверьте стоимость аренды и залог. Укажите контакты и подтвердите телефон кодом из СМС.'],['Оплатите онлайн','После оплаты проверьте почту. На неё придёт код от ячейки.']])}
+    <div class="row"><a href="#tariffs">Сравнить тарифы</a><a href="#prepare">Как забрать и вернуть каяк</a><a href="#support">Нужна помощь</a></div>`;
+  else if (page === 'support') content = `<h1>Помощь на станции</h1>${support}<p><a href="#order">Найти номер заказа</a></p>${faq.outerHTML}`;
+  else if (page === 'prepare') content = `<h1>Получение и возврат</h1><p class="lead">Выберите этап прогулки, чтобы открыть нужную инструкцию.</p>
+    ${[...source.querySelectorAll('.get-ready-band')].map((el,i)=>`<details class="guide" ${i===0?'open':''}><summary>0${i+1}　${el.querySelector('h2').textContent}</summary>${el.querySelector('.get-ready-copy').innerHTML.replace(/<h2>.*?<\/h2>/,'')}${el.querySelector('.get-ready-photo').innerHTML}</details>`).join('')}
+    <p class="row"><a href="#safety">Безопасность на воде</a><a href="#support">Проблема на станции</a></p>`;
+  else if (page === 'safety') content = safetyCard(true) + '<p><a href="#prepare">Получение и возврат</a></p>';
+  else if (page === 'tariffs') content = `<h1>Сколько стоит прогулка</h1><p>За один каяк. Весло и спасжилет включены.</p>
+    <div class="grid">${types.map(([name,base,hour],i)=>`<article class="panel"><b class="kicker">${name}</b><h2>${money(base)} за 2 часа</h2><p>Следующий час — ${money(hour)}<br>Весь день — ${money(i?7000:6000)}</p><strong>С залогом за 2 часа — ${money(base+1000)}</strong></article>`).join('')}</div>
+    <p>Залог — 1 000 ₽ за каждый каяк. В прототипе можно выбрать от 2 до 5 часов.</p>`;
+  else content = `<div class="site-content legal">${siteContent[page]}</div>`;
+  return back + content + '<div class="band">'+next+'</div>';
 }
 function render() {
+  stopStories();
+  if (stationMap) { stationMap.remove(); stationMap=null; }
   const page = screen();
   const views = {
     home, booking, review, sms, pay, order:orderView,
@@ -311,7 +339,13 @@ function render() {
     franchise: () => partner('franchise'), land: () => partner('land'),
   };
   const view = infoPages.has(page) ? () => info(page) : Object.hasOwn(views,page) ? views[page] : home;
-  root.innerHTML = note(message) + view();
+  root.dataset.page=page;
+  root.innerHTML = (page==='home' ? '' : note(message)) + view();
+  if(page==='home' && message) root.querySelector('.station-finder').insertAdjacentHTML('afterbegin',note(message));
+  const viewer=root.querySelector('.viewer');
+  if(viewer)initStories(viewer);
+  const geo = root.querySelector('#geo-map');
+  if (geo) mountMap(geo);
   const search = root.querySelector('#search');
   if (search) search.value = filter;
   const form = root.querySelector('#contacts');
@@ -351,6 +385,11 @@ function recheck() {
   }
   return true;
 }
+function openStation(value){
+  message='';
+  if(selectStation(value)){ go(value?'booking':'locations'); window.scrollTo(0,0); }
+  else { message='Сначала проверьте статус текущей оплаты.'; go('order'); }
+}
 root.addEventListener('click', e => {
   const b = e.target.closest('[data-action]');
   if (!b) return;
@@ -358,22 +397,18 @@ root.addEventListener('click', e => {
   message = '';
   switch (type) {
     case 'station': case 'change':
-      if (selectStation(type === 'station' ? value : '')) go('booking');
-      else {
-        message = 'Сначала проверьте статус текущей оплаты.';
-        go('order');
-      }
+      openStation(type==='station'?value:'');
       break;
     case 'map': case 'list': map = type === 'map'; render(); break;
-    case 'area': selectedArea = value; filter = ''; render(); root.querySelector('#area').focus(); break;
     case 'all': near = false; selectedArea = ''; filter = ''; render(); root.querySelector('#search').focus(); break;
     case 'near':
       near = scenario.value !== 'gps';
-      if (near) { filter = ''; selectedArea = ''; mapScale = 2; }
+      if (near) { filter = ''; selectedArea = ''; map = true; }
       else message = 'Геолокация недоступна. Найдите точку по названию или адресу.';
       render(); break;
-    case 'zoom': mapScale = Math.min(3,Math.max(1,mapScale + Number(value))); render(); break;
-    case 'slot': state.start = Number(value); save(); render(); break;
+    case 'find': root.querySelector('#finder').scrollIntoView(); break;
+    case 'day': state.date=dayAt(Number(value)); state.start=null; state.excluded=null; save();render();break;
+    case 'slot': state.start = Number(value); save(); render(); root.querySelector('.total').scrollIntoView({block:'nearest'}); break;
     case 'review': go('review'); break;
     case 'safety-prev': changeSafety(-1); break;
     case 'safety-next': changeSafety(1); break;
@@ -408,7 +443,7 @@ root.addEventListener('input', e => {
 root.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'area') {
-    selectedArea = t.value; filter = ''; render(); root.querySelector('#area').focus(); return;
+    selectedArea = t.value; filter = ''; render(); root.querySelector('#area:not([hidden] *)')?.focus(); return;
   }
   const field = t.dataset.field;
   if (!field) return;
@@ -454,11 +489,11 @@ scenario.addEventListener('change', () => {
 document.querySelector('#reset').addEventListener('click', () => {
   clearTimeout(timer); state = initial(); checks = [false,false,false]; scenario.value = 'normal';
   contacts = {name:'Демо',tel:'+7 000 000-00-00',email:'guest@example.test'};
-  filter=''; selectedArea=''; map=false; near=false; mapScale=1; message='';
+  filter=''; selectedArea=''; map=false; near=false;  message='';
   history.replaceState(null,'',location.pathname + '#home'); save(); render();
 });
 window.addEventListener('hashchange', event => {
-  const from = new URL(event.oldURL).hash.slice(1);
+  const from = new URL(event.oldURL).hash.slice(1) || (qr ? 'booking' : 'home');
   if (infoPages.has(screen()) && ['review','booking','order','sms'].includes(from)) infoReturn = from;
   if (!infoPages.has(screen())) infoReturn = '';
   for (const menu of document.querySelectorAll('.nav-group[open]')) menu.open = false;
