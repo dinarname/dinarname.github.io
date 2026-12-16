@@ -11,7 +11,7 @@ function storyHero(){
  <span class="photo photo-${i}"></span><span class="cover-play">▷</span><span class="cover-name">${name}</span></button>`).join('')}
  </div>
  <div>
- <p class="lead">Выберите станцию и время. Оплатите онлайн и заберите каяк по коду. Весло и спасжилет уже на берегу.</p>
+ <p class="lead">Зовите друга. За два часа на воде можно обсудить всё, что накопилось за неделю.</p>
  <p>От 2 500 ₽ за 2 часа · залог 1 000 ₽ за каяк</p>
  <button type="button" data-action="find" class="primary cta">Выбрать станцию <span>↓</span></button></div>
 </section>
